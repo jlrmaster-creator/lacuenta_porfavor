@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ReceiptText, RotateCcw } from 'lucide-react';
+import { Mic, ReceiptText, RotateCcw } from 'lucide-react';
 import type { Consumption, Product } from '@/domain/entities';
 import type { NewConsumptionInput } from '@/domain/ports';
 import { formatDateTime } from '@/core/date';
 import { canEditAccount, canReopenAccount } from '@/domain/services/permissions';
 import { ConsumptionFormSheet } from '@/presentation/components/ConsumptionFormSheet';
+import { VoiceConsumptionsSheet } from '@/presentation/components/VoiceConsumptionsSheet';
 import { ConsumptionList, QuickAddRow } from '@/presentation/components/ConsumptionList';
 import { Banner, Button, Card, EmptyState, Spinner, TotalDisplay } from '@/presentation/components/ui';
 import { useAccount, useAction, useAuth, useCatalog } from '@/state/hooks';
@@ -18,6 +19,7 @@ export function AccountDetailScreen() {
   const { products, categories } = useCatalog();
   const { run, pending } = useAction();
   const [sheet, setSheet] = useState<{ productId?: string; edit?: Consumption } | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
   if (error) return <Banner>{error}</Banner>;
   if (!account) return <Spinner />;
@@ -72,6 +74,9 @@ export function AccountDetailScreen() {
       {editable ? (
         <>
           <Button block size="lg" onClick={() => setSheet({})}>+ Añadir consumición</Button>
+          <Button variant="secondary" block onClick={() => setVoiceOpen(true)}>
+            <Mic size={16} /> Dictar consumiciones por voz
+          </Button>
           <div>
             <p className="muted small">Añadir rápido</p>
             <QuickAddRow products={products} consumptions={consumptions} onAdd={(p) => void quickAdd(p)} />
@@ -119,6 +124,24 @@ export function AccountDetailScreen() {
             </div>
           ))}
         </Card>
+      ) : null}
+
+      {voiceOpen ? (
+        <VoiceConsumptionsSheet
+          products={products}
+          categories={categories}
+          onSubmit={async (inputs) => {
+            if (!user) return;
+            await run(async () => {
+              for (const input of inputs) {
+                await accountsRepository.addConsumption(user.uid, account.id, input);
+              }
+            }, `${inputs.length} consumiciones añadidas`);
+            setVoiceOpen(false);
+          }}
+          onClose={() => setVoiceOpen(false)}
+          busy={pending}
+        />
       ) : null}
 
       {sheet ? (

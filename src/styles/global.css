@@ -112,6 +112,16 @@ a { color: inherit; text-decoration: none; }
 
 .consumption-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .consumption-item:last-child { border-bottom: 0; }
+
+.voice-dictate-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.voice-results { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.voice-item { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.voice-item select, .voice-item input { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); }
+.voice-item-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.voice-item-row .field { margin-bottom: 0; }
+.voice-label { font-size: 0.8rem; font-weight: 600; }
+.voice-actions { display: flex; gap: 10px; margin-top: 14px; }
+.voice-actions .btn { flex: 1; }
 .consumption-item .emoji { font-size: 1.4rem; }
 .consumption-item small { display: block; color: var(--text-muted); }
 

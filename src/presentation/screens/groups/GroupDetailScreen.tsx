@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { LockKeyhole, ReceiptText, Share2 } from 'lucide-react';
+import { LockKeyhole, Mic, ReceiptText, Share2 } from 'lucide-react';
 import type { Consumption } from '@/domain/entities';
 import type { NewConsumptionInput } from '@/domain/ports';
 import { formatDateTime } from '@/core/date';
@@ -9,6 +9,7 @@ import { shareText } from '@/core/share';
 import { roleLabel } from '@/domain/services/permissions';
 import { totalsPerUser } from '@/domain/services/totals';
 import { ConsumptionFormSheet } from '@/presentation/components/ConsumptionFormSheet';
+import { VoiceConsumptionsSheet } from '@/presentation/components/VoiceConsumptionsSheet';
 import { ConsumptionList, QuickAddRow } from '@/presentation/components/ConsumptionList';
 import { Banner, Button, Card, Spinner, TotalDisplay } from '@/presentation/components/ui';
 import { useAction, useAuth, useCatalog, useGroup } from '@/state/hooks';
@@ -21,6 +22,7 @@ export function GroupDetailScreen() {
   const { products, categories } = useCatalog();
   const { run, pending } = useAction();
   const [sheet, setSheet] = useState<Consumption | 'new' | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
   if (error) return <Banner>{error}</Banner>;
   if (!group) return <Spinner />;
@@ -106,6 +108,9 @@ export function GroupDetailScreen() {
       {active && membership ? (
         <>
           <Button block size="lg" onClick={() => setSheet('new')}>+ Añadir mi consumición</Button>
+          <Button variant="secondary" block onClick={() => setVoiceOpen(true)}>
+            <Mic size={16} /> Dictar consumiciones por voz
+          </Button>
           <div>
             <p className="muted small">Añadir rápido</p>
             <QuickAddRow
@@ -165,6 +170,24 @@ export function GroupDetailScreen() {
             </div>
           ))}
         </Card>
+      ) : null}
+
+      {voiceOpen ? (
+        <VoiceConsumptionsSheet
+          products={products}
+          categories={categories}
+          onSubmit={async (inputs) => {
+            if (!user) return;
+            await run(async () => {
+              for (const input of inputs) {
+                await groupsRepository.addConsumption(user.uid, group.id, input);
+              }
+            }, `${inputs.length} consumiciones añadidas`);
+            setVoiceOpen(false);
+          }}
+          onClose={() => setVoiceOpen(false)}
+          busy={pending}
+        />
       ) : null}
 
       {sheet ? (
