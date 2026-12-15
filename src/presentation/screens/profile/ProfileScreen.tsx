@@ -4,6 +4,7 @@ import { BookOpen, Camera, LogOut, Moon, Sun } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { isFirebaseConfigured, firebaseStorage } from '@/config/firebase';
 import { errorMessage } from '@/core/errors';
+import { appVersion } from '@/core/version';
 import { profileSchema } from '@/domain/services/validators';
 import { Button, Card, Field } from '@/presentation/components/ui';
 import { useAction, useAuth } from '@/state/hooks';
@@ -99,6 +100,8 @@ export function ProfileScreen() {
         </Button>
         <Link to="/catalog"><Button variant="secondary" block className="mt-1"><BookOpen size={16} /> Gestionar catálogo</Button></Link>
       </Card>
+
+      <p className="muted small" style={{ textAlign: 'center' }}>La Cuenta Por Favor · {appVersion()}</p>
 
       <Button variant="danger" block onClick={() => void signOut()} loading={pending}><LogOut size={16} /> Cerrar sesión</Button>
     </div>

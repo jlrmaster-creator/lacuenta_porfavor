@@ -2,12 +2,16 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'node:path';
+import { version } from './package.json';
 
 export default defineConfig(() => {
   const base = process.env.PAGES_BASE ?? '/';
 
   return {
     base,
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(version),
+    },
     plugins: [
       react(),
       VitePWA({
