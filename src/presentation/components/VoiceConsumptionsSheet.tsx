@@ -69,7 +69,7 @@ export function VoiceConsumptionsSheet({
     const parsed = parseVoiceConsumptions(text, products);
     if (parsed.length === 0) {
       setDrafts([]);
-      setError('No se encontraron consumiciones. Prueba: «dos cervezas, 3 euros, un café, 1,5 euros».');
+      setError('No se encontraron consumiciones. Prueba: «dos cervezas tres euros, un café uno coma cinco».');
       return;
     }
     setDrafts(parsed.map(toEditable));
@@ -151,7 +151,7 @@ export function VoiceConsumptionsSheet({
         </div>
 
         <p className="muted small">
-          Di o escribe varias consumiciones separadas por comas. El precio se aplica por unidad.
+          Di o escribe producto y precio con una pausa entre ellos: «dos cervezas tres euros, un café uno coma cinco». No hace falta decir «coma»; el precio se aplica por unidad.
         </p>
 
         <div className="voice-dictate-row">
@@ -172,7 +172,7 @@ export function VoiceConsumptionsSheet({
             value={text}
             onChange={(event) => setText(event.target.value)}
             rows={3}
-            placeholder="dos cervezas, 3 euros, una botella de agua, 1,5 euros, dos cafés, 3 euros"
+            placeholder="dos cervezas tres euros, una botella de agua uno coma cinco euros, dos cafés tres euros"
           />
         </Field>
 

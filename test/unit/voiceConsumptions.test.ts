@@ -23,6 +23,33 @@ describe('parser de consumiciones dictadas', () => {
     expect(items.every((item) => item.warning === undefined)).toBe(true);
   });
 
+  it('parsea precios en palabras y varias consumiciones sin comas', () => {
+    const items = parseVoiceConsumptions(
+      'dos cervezas tres euros una botella de agua uno coma cinco euros dos cafes tres euros',
+      catalog,
+    );
+
+    expect(items).toHaveLength(3);
+    expect(items.map((item) => [item.quantity, item.productName, item.unitPriceCents])).toEqual([
+      [2, 'Cerveza', 300],
+      [1, 'Botella de agua', 150],
+      [2, 'Café', 300],
+    ]);
+  });
+
+  it('no pierde el precio cuando el navegador transcribe los dígitos como palabras', () => {
+    const items = parseVoiceConsumptions('dos cervezas tres euros', catalog);
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ productId: 'p1', quantity: 2, unitPriceCents: 300 });
+    expect(items[0]?.warning).toBeUndefined();
+  });
+
+  it('interpreta «uno coma cinco» como 1,50 € y «un euro con cinco» como 1,05 €', () => {
+    expect(parseVoiceConsumptions('un cafe uno coma cinco', catalog)[0]?.unitPriceCents).toBe(150);
+    expect(parseVoiceConsumptions('un cafe un euro con cinco', catalog)[0]?.unitPriceCents).toBe(105);
+  });
+
   it('acepta la forma «producto a precio» en el mismo trozo', () => {
     const items = parseVoiceConsumptions('dos cervezas a 3 euros, una botella de agua por 1,5 euros', catalog);
 

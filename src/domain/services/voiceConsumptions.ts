@@ -28,8 +28,12 @@ const NUMBER_WORDS: Record<string, number> = {
 
 const CONNECTORS = new Set([
   'de', 'del', 'la', 'las', 'el', 'los', 'un', 'una', 'unos', 'unas',
-  'a', 'por', 'y', 'e', 'con', 'coma', 'euro', 'euros',
+  'a', 'por', 'para', 'y', 'e', 'con', 'coma', 'euro', 'euros',
 ]);
+
+const NUMBER_ALTERNATION = Object.keys(NUMBER_WORDS)
+  .sort((a, b) => b.length - a.length)
+  .join('|');
 
 function normalize(text: string): string {
   return text
@@ -38,9 +42,14 @@ function normalize(text: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/€/g, ' euros ')
     .replace(/(\d),(\d)/g, '$1.$2') // la coma decimal no separa consumiciones
-    .replace(/[;|]/g, ',')
+    .replace(/[;,|]/g, ' ') // las comas dictadas son simples pausas
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function numberValue(token: string): number | null {
+  if (/^\d+$/.test(token)) return Number(token);
+  return NUMBER_WORDS[token] ?? null;
 }
 
 function numberFromWords(words: string[]): number | null {
@@ -49,8 +58,8 @@ function numberFromWords(words: string[]): number | null {
   let found = false;
   for (const word of words) {
     if (word === 'y') continue;
-    const value = NUMBER_WORDS[word];
-    if (value === undefined) continue;
+    const value = numberValue(word);
+    if (value === null) continue;
     found = true;
     if (value === 100) {
       tens = 100;
@@ -65,66 +74,80 @@ function numberFromWords(words: string[]): number | null {
 
 function quantityFrom(token: string | undefined): number | null {
   if (!token) return null;
-  if (/^\d+$/.test(token)) {
-    const value = Number(token);
-    return value >= 1 && value <= 99 ? value : null;
-  }
-  const value = NUMBER_WORDS[token];
-  return value !== undefined && value >= 1 && value <= 99 ? value : null;
+  const value = numberValue(token);
+  return value !== null && value >= 1 && value <= 99 ? value : null;
 }
 
-interface ExtractedPrice {
+interface PriceMatch {
+  start: number;
+  end: number;
   cents: Cents;
-  rest: string;
 }
 
-function without(chunk: string, start: number, length: number): string {
-  return `${chunk.slice(0, start)} ${chunk.slice(start + length)}`.replace(/\s+/g, ' ').trim();
-}
+/** Localiza todos los precios de la frase, incluso sin comas y con números en palabras. */
+function findPrices(text: string): PriceMatch[] {
+  const matches: PriceMatch[] = [];
 
-/** Extrae el precio de un trozo de frase y devuelve el texto que queda. */
-function extractPrice(chunk: string): ExtractedPrice | null {
-  // "3 euros", "1,5 euros", "3 €"
-  const anchored = Array.from(chunk.matchAll(/(\d+(?:[.,]\d{1,2})?)\s*euros?\b/g));
-  const last = anchored.at(-1);
-  if (last) {
-    const cents = parseEuroToCents(last[1] ?? '');
-    if (cents !== null) {
-      return { cents, rest: without(chunk, last.index ?? 0, last[0].length) };
+  // «3 euros», «1.5 euros», «3 €» (la € ya se normalizó a «euros»).
+  const numeric = /(\d+(?:\.\d{1,2})?)\s*euros?\b/g;
+  for (const match of text.matchAll(numeric)) {
+    const cents = parseEuroToCents(match[1] ?? '');
+    if (cents !== null && match.index !== undefined) {
+      matches.push({ start: match.index, end: match.index + match[0].length, cents });
     }
   }
 
-  // "un euro con cincuenta", "uno coma cinco"
-  const spoken = chunk.match(/\b([a-z]+)(?:\s+euro)?\s+(?:con|coma)\s+([a-z0-9]+)\b/);
-  if (spoken) {
-    const euros = numberFromWords([spoken[1] ?? '']);
-    const decimalToken = spoken[2] ?? '';
-    const decimals = /^\d+$/.test(decimalToken) ? Number(decimalToken) : numberFromWords([decimalToken]);
-    if (euros !== null && decimals !== null && decimals >= 0 && decimals <= 99) {
-      return {
-        cents: euros * 100 + decimals,
-        rest: without(chunk, spoken.index ?? 0, spoken[0].length),
-      };
+  // «tres euros», «un euro», «veintiún euros».
+  const spokenCurrency = new RegExp(`\\b(${NUMBER_ALTERNATION})\\s+euros?\\b`, 'g');
+  for (const match of text.matchAll(spokenCurrency)) {
+    const euros = numberValue(match[1] ?? '');
+    if (euros !== null && match.index !== undefined) {
+      matches.push({ start: match.index, end: match.index + match[0].length, cents: euros * 100 });
     }
   }
 
-  // "3 euros" sin la palabra euros, o "dos cervezas 3"
-  const bare = chunk.match(/(\d+(?:[.,]\d{1,2})?)\s*$/);
-  if (bare) {
+  // «un euro con cincuenta», «uno coma cinco», «dos coma cincuenta».
+  const spokenDecimal = /\b([a-z]+)(?:\s+euros?)?\s+(con|coma)\s+([a-z0-9]+)(?:\s+euros?)?\b/g;
+  for (const match of text.matchAll(spokenDecimal)) {
+    const euros = numberValue(match[1] ?? '');
+    const connector = match[2];
+    const decimalToken = match[3] ?? '';
+    if (euros === null || !connector || match.index === undefined) continue;
+
+    let decimals: number | null;
+    if (/^\d+$/.test(decimalToken)) {
+      decimals = Number(decimalToken);
+      if (connector === 'coma' && decimalToken.length === 1) decimals *= 10;
+    } else {
+      const value = numberFromWords([decimalToken]);
+      decimals = value;
+      if (connector === 'coma' && value !== null && value < 10) decimals = value * 10;
+    }
+    if (decimals === null || decimals > 99) continue;
+    matches.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      cents: euros * 100 + decimals,
+    });
+  }
+
+  // «dos cervezas 3»: número suelto al final de la frase.
+  const bare = text.match(/(\d+(?:\.\d{1,2})?)\s*$/);
+  if (bare && bare.index !== undefined) {
     const cents = parseEuroToCents(bare[1] ?? '');
     if (cents !== null) {
-      return { cents, rest: without(chunk, bare.index ?? 0, bare[0].length) };
+      matches.push({ start: bare.index, end: bare.index + bare[0].length, cents });
     }
   }
 
-  // Un trozo formado solo por números en palabras: "tres", "veintiuno".
-  const words = chunk.split(' ').filter(Boolean);
-  if (words.length > 0 && words.every((word) => NUMBER_WORDS[word] !== undefined || CONNECTORS.has(word))) {
-    const value = numberFromWords(words);
-    if (value !== null && value > 0) return { cents: value * 100, rest: '' };
-  }
-
-  return null;
+  // Un mismo precio puede coincidir en dos patrones; nos quedamos con el más largo.
+  return matches
+    .sort((a, b) => a.start - b.start || b.end - a.end)
+    .reduce<PriceMatch[]>((kept, match) => {
+      const last = kept.at(-1);
+      if (!last || match.start >= last.end) kept.push(match);
+      return kept;
+    }, []);
 }
 
 interface ParsedDescription {
@@ -192,7 +215,8 @@ function toDraft(description: ParsedDescription, cents: Cents, products: readonl
 /**
  * Convierte una frase en español en consumiciones.
  *
- * Formato admitido: «dos cervezas, 3 euros, una botella de agua, 1,5 euros».
+ * Admite comas, pausas sin comas, dígitos y números en palabras:
+ * «dos cervezas tres euros una botella de agua uno coma cinco euros».
  * El precio se interpreta como **precio unitario**, igual que en el formulario manual.
  * Los trozos sin precio se rellenan con el precio orientativo del catálogo, si existe.
  */
@@ -200,22 +224,28 @@ export function parseVoiceConsumptions(text: string, products: readonly VoicePro
   const normalized = normalize(text);
   if (!normalized) return [];
 
+  const prices = findPrices(normalized);
   const items: VoiceConsumptionDraft[] = [];
+  let cursor = 0;
   let pending: ParsedDescription | null = null;
 
-  for (const chunk of normalized.split(',').map((part) => part.trim()).filter(Boolean)) {
-    const price = extractPrice(chunk);
-    const description = parseDescription(price ? price.rest : chunk);
+  for (const price of prices) {
+    if (price.start < cursor) continue;
+    const description = parseDescription(normalized.slice(cursor, price.start));
     if (description) pending = description;
-    if (price && pending) {
+    if (pending) {
       items.push(toDraft(pending, price.cents, products));
       pending = null;
     }
+    cursor = price.end;
   }
 
-  if (pending) {
-    const product = matchVoiceProduct(pending.name, products);
-    items.push(toDraft(pending, product?.suggestedPriceCents ?? 0, products));
+  if (cursor < normalized.length) {
+    const description = parseDescription(normalized.slice(cursor));
+    if (description) {
+      const product = matchVoiceProduct(description.name, products);
+      items.push(toDraft(description, product?.suggestedPriceCents ?? 0, products));
+    }
   }
 
   return items;
