@@ -19,6 +19,7 @@ export function ConsumptionFormSheet({ products, categories, initial, title = 'A
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState<string>('all');
   const [productId, setProductId] = useState(initial?.productId ?? '');
+  const [freeName, setFreeName] = useState(initial?.productName ?? '');
   const [quantity, setQuantity] = useState(initial?.quantity ?? 1);
   const [price, setPrice] = useState(
     initial ? (initial.unitPriceCents / 100).toFixed(2).replace('.', ',') : '',
@@ -36,6 +37,8 @@ export function ConsumptionFormSheet({ products, categories, initial, title = 'A
   }, [products, search, categoryId]);
 
   const selected = products.find((p) => p.id === productId);
+  // Productos guardados como texto libre (p. ej. por voz) que ya no están en el catálogo.
+  const initialIsFree = !!initial && !products.some((p) => p.id === initial.productId);
   const total = parseEuroToCents(price) !== null ? quantity * parseEuroToCents(price)! : 0;
 
   const choose = (product: Product) => {
@@ -47,19 +50,22 @@ export function ConsumptionFormSheet({ products, categories, initial, title = 'A
 
   const submit = async () => {
     const cents = parseEuroToCents(price);
-    if (!selected) return setError('Selecciona un producto');
+    const name = freeName.trim();
+    if (!selected && !name) return setError('Selecciona un producto');
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return setError('Cantidad no válida');
     if (cents === null || cents < 0) return setError('Introduce un precio válido');
     setError('');
     await onSubmit({
-      productId: selected.id,
-      productName: selected.name,
-      categoryId: selected.categoryId,
+      productId: selected?.id ?? '',
+      productName: selected?.name ?? name,
+      categoryId: selected?.categoryId ?? initial?.categoryId ?? '',
       quantity,
       unitPriceCents: cents,
       note: note.trim(),
     });
   };
+
+  const tileStyle = (id: string) => (productId === id ? { borderColor: 'var(--primary)', background: 'var(--primary-soft)' } : undefined);
 
   return (
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -70,39 +76,54 @@ export function ConsumptionFormSheet({ products, categories, initial, title = 'A
           <button className="icon-button" onClick={onClose} aria-label="Cerrar"><X size={20} /></button>
         </div>
 
-        {!initial ? (
-          <>
-            <Field label="Buscar producto">
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ej. caña, tapas…" autoFocus />
-            </Field>
-            <div className="chip-row">
-              <button className={`chip ${categoryId === 'all' ? 'active' : ''}`} onClick={() => setCategoryId('all')}>Todos</button>
-              {categories.map((c) => (
-                <button key={c.id} className={`chip ${categoryId === c.id ? 'active' : ''}`} onClick={() => setCategoryId(c.id)}>
-                  {c.icon} {c.name}
-                </button>
-              ))}
-            </div>
-            <div className="product-grid mt-1">
-              {filtered.map((p) => (
-                <button
-                  key={p.id}
-                  className="product-tile"
-                  style={productId === p.id ? { borderColor: 'var(--primary)', background: 'var(--primary-soft)' } : undefined}
-                  onClick={() => choose(p)}
-                >
-                  <span className="emoji">{p.icon}</span>
-                  <span>{p.name}</span>
-                  {p.suggestedPriceCents !== null ? <small className="muted">{formatCents(p.suggestedPriceCents)}</small> : null}
-                </button>
-              ))}
-            </div>
-            {filtered.length === 0 ? <p className="muted center mt-2">No hay productos con ese filtro.</p> : null}
-            <div className="divider" />
-          </>
-        ) : (
-          <p className="muted mb-1">{selected?.name ?? 'Producto'}</p>
-        )}
+        <Field label="Buscar producto">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Ej. caña, tapas…"
+            autoFocus={!initial}
+          />
+        </Field>
+        <div className="chip-row">
+          <button className={`chip ${categoryId === 'all' ? 'active' : ''}`} onClick={() => setCategoryId('all')}>Todos</button>
+          {categories.map((c) => (
+            <button key={c.id} className={`chip ${categoryId === c.id ? 'active' : ''}`} onClick={() => setCategoryId(c.id)}>
+              {c.icon} {c.name}
+            </button>
+          ))}
+        </div>
+        <div className="product-grid mt-1">
+          {initialIsFree || !productId ? (
+            <button className="product-tile" style={tileStyle('')} onClick={() => setProductId('')}>
+              <span className="emoji">✏️</span>
+              <span>{freeName || 'Texto libre'}</span>
+            </button>
+          ) : null}
+          {filtered.map((p) => (
+            <button
+              key={p.id}
+              className="product-tile"
+              style={tileStyle(p.id)}
+              onClick={() => choose(p)}
+            >
+              <span className="emoji">{p.icon}</span>
+              <span>{p.name}</span>
+              {p.suggestedPriceCents !== null ? <small className="muted">{formatCents(p.suggestedPriceCents)}</small> : null}
+            </button>
+          ))}
+        </div>
+        {filtered.length === 0 && !initialIsFree ? <p className="muted center mt-2">No hay productos con ese filtro.</p> : null}
+        {!selected ? (
+          <Field label="Nombre del producto">
+            <input
+              value={freeName}
+              onChange={(e) => setFreeName(e.target.value)}
+              placeholder="Nombre del producto"
+              maxLength={80}
+            />
+          </Field>
+        ) : null}
+        <div className="divider" />
 
         <div className="row">
           <div className="field" style={{ flex: 1 }}>

@@ -1,7 +1,7 @@
 {
   "name": "la-cuenta-por-favor",
   "private": true,
-  "version": "1.25.0",
+  "version": "1.26.0",
   "type": "module",
   "description": "PWA para registrar consumiciones individuales y compartidas en bares y restaurantes",
   "license": "MIT",
