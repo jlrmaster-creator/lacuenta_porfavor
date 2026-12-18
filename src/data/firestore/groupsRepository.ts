@@ -44,6 +44,7 @@ export class FirebaseGroupsRepository implements GroupsPort {
       const account: Group = {
         ...(data as unknown as Group),
         id: snap.id,
+        lockedPrices: Boolean(data.lockedPrices),
         createdAt: dateIso(data.createdAt) ?? '',
         updatedAt: dateIso(data.updatedAt) ?? '',
         openedAt: dateIso(data.openedAt) ?? '',
@@ -93,6 +94,7 @@ export class FirebaseGroupsRepository implements GroupsPort {
         openedAt: now,
         closedAt: null,
         totalCents: 0,
+        lockedPrices: false,
         memberUids: [uid],
         createdAt: now,
         updatedAt: now,
@@ -312,6 +314,18 @@ export class FirebaseGroupsRepository implements GroupsPort {
         details: 'Cuenta del grupo cerrada',
         createdAt: now,
       });
+    });
+  }
+
+  async updateGroupSettings(uid: string, groupId: string, settings: { lockedPrices: boolean }): Promise<void> {
+    const db = requireFirestore();
+    await runTransaction(db, async (tx) => {
+      const groupRef = paths.group(db, groupId);
+      const snap = await tx.get(groupRef);
+      if (!snap.exists() || snap.data().createdBy !== uid || snap.data().status !== 'active') {
+        throw new Error('Solo el administrador puede cambiar la configuración del grupo');
+      }
+      tx.update(groupRef, { lockedPrices: settings.lockedPrices, updatedAt: serverTimestamp() });
     });
   }
 

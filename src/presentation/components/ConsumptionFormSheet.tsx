@@ -13,9 +13,11 @@ interface Props {
   onSubmit: (input: NewConsumptionInput) => Promise<void> | void;
   onClose: () => void;
   busy?: boolean;
+  /** Cuando está activo, el precio lo fija el catálogo/admin. */
+  priceLocked?: boolean;
 }
 
-export function ConsumptionFormSheet({ products, categories, initial, title = 'Añadir consumición', onSubmit, onClose, busy }: Props) {
+export function ConsumptionFormSheet({ products, categories, initial, title = 'Añadir consumición', onSubmit, onClose, busy, priceLocked }: Props) {
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState<string>('all');
   const [productId, setProductId] = useState(initial?.productId ?? '');
@@ -43,8 +45,8 @@ export function ConsumptionFormSheet({ products, categories, initial, title = 'A
 
   const choose = (product: Product) => {
     setProductId(product.id);
-    if (!price) {
-      setPrice(product.suggestedPriceCents !== null ? (product.suggestedPriceCents / 100).toFixed(2).replace('.', ',') : '');
+    if (priceLocked || !price) {
+      setPrice(product.suggestedPriceCents !== null ? (product.suggestedPriceCents / 100).toFixed(2).replace('.', ',') : price);
     }
   };
 
@@ -135,8 +137,8 @@ export function ConsumptionFormSheet({ products, categories, initial, title = 'A
             </div>
           </div>
           <div className="field" style={{ flex: 1 }}>
-            <label>Precio unitario (€)</label>
-            <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0,00" />
+            <label>Precio unitario (€){priceLocked ? ' 🔒' : ''}</label>
+            <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0,00" disabled={priceLocked} />
           </div>
         </div>
         <Field label="Nota (opcional)">

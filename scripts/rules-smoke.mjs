@@ -209,6 +209,12 @@ try {
   await assertSucceeds(getDocs(query(collection(db, 'activityLogs'), where('groupId', '==', groupId))));
   console.log('OK: consultas de historial por cuenta y por grupo permitidas por firestore.rules');
 
+  // Admin puede bloquear precios (configuración de grupo activo).
+  await assertSucceeds(runTransaction(db, async (tx) => {
+    tx.update(doc(db, `groups/${groupId}`), { lockedPrices: true, updatedAt: serverTimestamp() });
+  }));
+  console.log('OK: admin puede actualizar configuración lockedPrices del grupo');
+
   // El creador puede eliminar un grupo cerrado (y sus datos asociados).
   const groupId2 = 'g2';
   const code2 = 'ZXCVBNMK';

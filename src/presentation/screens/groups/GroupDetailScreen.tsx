@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { LockKeyhole, Mic, QrCode, ReceiptText, Share2, Trash2 } from 'lucide-react';
 import type { Consumption } from '@/domain/entities';
@@ -7,6 +7,8 @@ import { formatDateTime } from '@/core/date';
 import { buildInviteUrl } from '@/core/invite';
 import { formatCents } from '@/core/money';
 import { shareText } from '@/core/share';
+import { getVenueFavoriteProducts, rememberVenueProduct, venueKeyFromName } from '@/core/venueFavorites';
+import { notifyLocal } from '@/core/notifications';
 import QRCode from 'react-qr-code';
 import { canDeleteGroup, roleLabel } from '@/domain/services/permissions';
 import { totalsPerUser } from '@/domain/services/totals';
@@ -26,6 +28,32 @@ export function GroupDetailScreen() {
   const { run, pending } = useAction();
   const [sheet, setSheet] = useState<Consumption | 'new' | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const seenConsumptionIds = useRef<Set<string> | null>(null);
+  const prevGroupStatus = useRef<string | null>(null);
+  const memberNames = Object.fromEntries(members.map((m) => [m.uid, m.displayName]));
+
+  useEffect(() => {
+    if (!group || !user) return;
+    if (prevGroupStatus.current && prevGroupStatus.current !== group.status && group.status === 'closed') {
+      notifyLocal('Cuenta cerrada', `La cuenta del grupo "${group.name}" se ha cerrado.`, `group-closed-${group.id}`);
+    }
+    prevGroupStatus.current = group.status;
+  }, [group, user]);
+
+  useEffect(() => {
+    if (!group || !user) return;
+    const ids = new Set(consumptions.map((c) => c.id));
+    if (seenConsumptionIds.current === null) {
+      seenConsumptionIds.current = ids;
+      return;
+    }
+    for (const c of consumptions) {
+      if (!seenConsumptionIds.current.has(c.id) && c.userId !== user.uid) {
+        notifyLocal('Nueva consumición', `${memberNames[c.userId] ?? 'Alguien'} añadió ${c.quantity} × ${c.productName} en "${group.name}".`, `cons-${c.id}`);
+      }
+    }
+    seenConsumptionIds.current = ids;
+  }, [consumptions, group, user, memberNames]);
 
   if (error) return <Banner>{error}</Banner>;
   if (!group) return <Spinner />;
@@ -33,9 +61,11 @@ export function GroupDetailScreen() {
   const membership = members.find((m) => m.uid === user?.uid) ?? null;
   const isAdmin = membership?.role === 'admin';
   const active = group.status === 'active';
-  const memberNames = Object.fromEntries(members.map((m) => [m.uid, m.displayName]));
   const totals = totalsPerUser(consumptions, members);
   const maxTotal = Math.max(...totals.map((t) => t.totalCents), 1);
+
+  const venueKey = venueKeyFromName(`grupo:${group.name}`);
+  const venueFavorites = getVenueFavoriteProducts(venueKey, products);
 
   const submit = async (input: NewConsumptionInput) => {
     if (!user || !sheet) return;
@@ -46,6 +76,7 @@ export function GroupDetailScreen() {
     } else if (isAdmin) {
       await run(() => groupsRepository.correctConsumption(user.uid, group.id, sheet, input), 'Corrección registrada en el historial');
     }
+    rememberVenueProduct(venueKey, input.productId, input.unitPriceCents);
     setSheet(null);
   };
 
@@ -112,6 +143,18 @@ export function GroupDetailScreen() {
             </div>
           ))}
           <div className="divider" />
+          <label className="row" style={{ gap: 10, alignItems: 'center' }}>
+            <input
+              type="checkbox"
+              checked={group.lockedPrices}
+              disabled={!active || pending}
+              onChange={(e) => {
+                if (!user) return;
+                void run(() => groupsRepository.updateGroupSettings(user.uid, group.id, { lockedPrices: e.target.checked }), e.target.checked ? 'Precios bloqueados para miembros' : 'Precios desbloqueados');
+              }}
+            />
+            <span className="small">Bloquear precios (solo el admin puede cambiarlos)</span>
+          </label>
           <p className="muted small">Consumiciones totales: {consumptions.length}</p>
           {active ? (
             <Button variant="danger" block onClick={() => void close()} loading={pending}>
@@ -137,14 +180,16 @@ export function GroupDetailScreen() {
             <Mic size={16} /> Dictar consumiciones por voz
           </Button>
           <div>
-            <p className="muted small">Añadir rápido</p>
+            <p className="muted small">Añadir rápido{venueFavorites.length > 0 ? ' · favoritos del grupo' : ''}</p>
             <QuickAddRow
               products={products}
               consumptions={consumptions}
+              favoriteProducts={venueFavorites}
               onAdd={(p) => {
                 if (!user) return;
+                const fav = venueFavorites.find((f) => f.id === p.id);
                 const last = consumptions.filter((c) => c.userId === user.uid && c.productId === p.id).at(-1);
-                const cents = last?.unitPriceCents ?? p.suggestedPriceCents ?? 0;
+                const cents = last?.unitPriceCents ?? fav?.lastPriceCents ?? p.lastPriceCents ?? p.suggestedPriceCents ?? 0;
                 if (cents === 0) {
                   setSheet({
                     id: '', accountId: null, groupId: group.id, userId: user.uid, productId: p.id, productName: p.name,
@@ -153,10 +198,13 @@ export function GroupDetailScreen() {
                   });
                   return;
                 }
-                void run(() => groupsRepository.addConsumption(user.uid, group.id, {
-                  productId: p.id, productName: p.name, categoryId: p.categoryId,
-                  quantity: 1, unitPriceCents: cents, note: '',
-                }), `${p.name} añadida`);
+                void run(async () => {
+                  await groupsRepository.addConsumption(user.uid, group.id, {
+                    productId: p.id, productName: p.name, categoryId: p.categoryId,
+                    quantity: 1, unitPriceCents: cents, note: '',
+                  });
+                  rememberVenueProduct(venueKey, p.id, cents);
+                }, `${p.name} añadida`);
               }}
             />
           </div>
@@ -174,7 +222,22 @@ export function GroupDetailScreen() {
           products={products}
           memberNames={memberNames}
           editable={(c) => active && !!user && (c.userId === user.uid || isAdmin)}
+          canDuplicate={() => active && !!membership}
           onEdit={(c) => setSheet(c)}
+          onDuplicate={(c) => {
+            if (!user) return;
+            void run(async () => {
+              await groupsRepository.addConsumption(user.uid, group.id, {
+                productId: c.productId,
+                productName: c.productName,
+                categoryId: c.categoryId,
+                quantity: c.quantity,
+                unitPriceCents: c.unitPriceCents,
+                note: c.note,
+              });
+              rememberVenueProduct(venueKey, c.productId, c.unitPriceCents);
+            }, 'Consumición duplicada');
+          }}
           onDelete={(c) => {
             if (user && c.userId === user.uid && window.confirm('¿Eliminar esta consumición?')) {
               void run(() => groupsRepository.deleteConsumption(user.uid, group.id, c), 'Consumición eliminada');
@@ -201,6 +264,7 @@ export function GroupDetailScreen() {
         <VoiceConsumptionsSheet
           products={products}
           categories={categories}
+          priceLocked={!!group.lockedPrices && !isAdmin}
           onSubmit={async (inputs) => {
             if (!user) return;
             await run(async () => {
@@ -219,6 +283,7 @@ export function GroupDetailScreen() {
         <ConsumptionFormSheet
           products={products}
           categories={categories}
+          priceLocked={!!group.lockedPrices && !isAdmin}
           initial={sheet === 'new' ? undefined : {
             productId: sheet.productId,
             productName: sheet.productName,

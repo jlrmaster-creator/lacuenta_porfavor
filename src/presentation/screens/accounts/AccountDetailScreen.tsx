@@ -4,6 +4,7 @@ import { Mic, ReceiptText, RotateCcw } from 'lucide-react';
 import type { Consumption, Product } from '@/domain/entities';
 import type { NewConsumptionInput } from '@/domain/ports';
 import { formatDateTime } from '@/core/date';
+import { getVenueFavoriteProducts, rememberVenueProduct, venueKeyFromName } from '@/core/venueFavorites';
 import { canEditAccount, canReopenAccount } from '@/domain/services/permissions';
 import { ConsumptionFormSheet } from '@/presentation/components/ConsumptionFormSheet';
 import { VoiceConsumptionsSheet } from '@/presentation/components/VoiceConsumptionsSheet';
@@ -25,6 +26,9 @@ export function AccountDetailScreen() {
   if (!account) return <Spinner />;
   const editable = user ? canEditAccount(account, user.uid) : false;
 
+  const venueKey = venueKeyFromName(account.venueName || 'sin-local');
+  const venueFavorites = getVenueFavoriteProducts(venueKey, products);
+
   const submit = async (input: NewConsumptionInput) => {
     if (!user) return;
     if (sheet?.edit) {
@@ -32,13 +36,15 @@ export function AccountDetailScreen() {
     } else {
       await run(() => accountsRepository.addConsumption(user.uid, account.id, input), 'Consumición añadida');
     }
+    rememberVenueProduct(venueKey, input.productId, input.unitPriceCents);
     setSheet(null);
   };
 
-  const quickAdd = async (product: Product) => {
+  const quickAdd = async (product: Product & { lastPriceCents?: number }) => {
     if (!user) return;
+    const fav = venueFavorites.find((f) => f.id === product.id);
     const last = consumptions.filter((c) => c.productId === product.id).at(-1);
-    const cents = last?.unitPriceCents ?? product.suggestedPriceCents ?? 0;
+    const cents = last?.unitPriceCents ?? fav?.lastPriceCents ?? product.lastPriceCents ?? product.suggestedPriceCents ?? 0;
     if (cents === 0) {
       setSheet({ productId: product.id });
       return;
@@ -54,6 +60,7 @@ export function AccountDetailScreen() {
       }),
       `${product.name} añadida`,
     );
+    rememberVenueProduct(venueKey, product.id, cents);
   };
 
   const reopen = async () => {
@@ -78,8 +85,8 @@ export function AccountDetailScreen() {
             <Mic size={16} /> Dictar consumiciones por voz
           </Button>
           <div>
-            <p className="muted small">Añadir rápido</p>
-            <QuickAddRow products={products} consumptions={consumptions} onAdd={(p) => void quickAdd(p)} />
+            <p className="muted small">Añadir rápido{venueFavorites.length > 0 ? ' · favoritos de este local' : ''}</p>
+            <QuickAddRow products={products} consumptions={consumptions} favoriteProducts={venueFavorites} onAdd={(p) => void quickAdd(p)} />
           </div>
         </>
       ) : null}
@@ -101,6 +108,20 @@ export function AccountDetailScreen() {
           products={products}
           editable={() => editable}
           onEdit={(c) => setSheet({ productId: c.productId, edit: c })}
+          onDuplicate={(c) => {
+            if (!user) return;
+            void run(async () => {
+              await accountsRepository.addConsumption(user.uid, account.id, {
+                productId: c.productId,
+                productName: c.productName,
+                categoryId: c.categoryId,
+                quantity: c.quantity,
+                unitPriceCents: c.unitPriceCents,
+                note: c.note,
+              });
+              rememberVenueProduct(venueKey, c.productId, c.unitPriceCents);
+            }, 'Consumición duplicada');
+          }}
           onDelete={(c) => {
             if (window.confirm('¿Eliminar esta consumición?') && user) {
               void run(() => accountsRepository.deleteConsumption(user.uid, c), 'Consumición eliminada');

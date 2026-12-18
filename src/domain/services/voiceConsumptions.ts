@@ -182,22 +182,26 @@ function keyName(value: string): string {
     .join(' ');
 }
 
+export type VoiceAliasResolver = (spokenName: string) => string | null;
+
 /** Busca el producto del catálogo cuyo nombre coincide con lo dictado. */
-export function matchVoiceProduct(name: string, products: readonly VoiceProduct[]): VoiceProduct | null {
+export function matchVoiceProduct(name: string, products: readonly VoiceProduct[], resolveAlias?: VoiceAliasResolver): VoiceProduct | null {
   const target = keyName(name);
   if (!target) return null;
   const exact = products.find((product) => keyName(product.name) === target);
   if (exact) return exact;
-  return (
-    products.find((product) => {
-      const candidate = keyName(product.name);
-      return candidate.includes(target) || target.includes(candidate);
-    }) ?? null
-  );
+  const contains = products.find((product) => {
+    const candidate = keyName(product.name);
+    return candidate.includes(target) || target.includes(candidate);
+  });
+  if (contains) return contains;
+  const alias = resolveAlias?.(name);
+  if (alias) return matchVoiceProduct(alias, products);
+  return null;
 }
 
-function toDraft(description: ParsedDescription, cents: Cents, products: readonly VoiceProduct[]): VoiceConsumptionDraft {
-  const product = matchVoiceProduct(description.name, products);
+function toDraft(description: ParsedDescription, cents: Cents, products: readonly VoiceProduct[], resolveAlias?: VoiceAliasResolver): VoiceConsumptionDraft {
+  const product = matchVoiceProduct(description.name, products, resolveAlias);
   const warnings: string[] = [];
   if (!product) warnings.push('Producto no encontrado en el catálogo: se guardará como texto libre');
   if (cents <= 0) warnings.push('Sin precio: revisa el importe');
@@ -220,7 +224,7 @@ function toDraft(description: ParsedDescription, cents: Cents, products: readonl
  * El precio se interpreta como **precio unitario**, igual que en el formulario manual.
  * Los trozos sin precio se rellenan con el precio orientativo del catálogo, si existe.
  */
-export function parseVoiceConsumptions(text: string, products: readonly VoiceProduct[] = []): VoiceConsumptionDraft[] {
+export function parseVoiceConsumptions(text: string, products: readonly VoiceProduct[] = [], resolveAlias?: VoiceAliasResolver): VoiceConsumptionDraft[] {
   const normalized = normalize(text);
   if (!normalized) return [];
 
@@ -234,7 +238,7 @@ export function parseVoiceConsumptions(text: string, products: readonly VoicePro
     const description = parseDescription(normalized.slice(cursor, price.start));
     if (description) pending = description;
     if (pending) {
-      items.push(toDraft(pending, price.cents, products));
+      items.push(toDraft(pending, price.cents, products, resolveAlias));
       pending = null;
     }
     cursor = price.end;
@@ -243,8 +247,8 @@ export function parseVoiceConsumptions(text: string, products: readonly VoicePro
   if (cursor < normalized.length) {
     const description = parseDescription(normalized.slice(cursor));
     if (description) {
-      const product = matchVoiceProduct(description.name, products);
-      items.push(toDraft(description, product?.suggestedPriceCents ?? 0, products));
+      const product = matchVoiceProduct(description.name, products, resolveAlias);
+      items.push(toDraft(description, product?.suggestedPriceCents ?? 0, products, resolveAlias));
     }
   }
 

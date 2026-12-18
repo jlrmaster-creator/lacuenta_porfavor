@@ -67,6 +67,7 @@ export interface GroupsPort {
   deleteConsumption(uid: string, groupId: string, consumption: Consumption): Promise<void>;
   closeGroup(uid: string, groupId: string): Promise<void>;
   deleteGroup(uid: string, groupId: string): Promise<void>;
+  updateGroupSettings(uid: string, groupId: string, settings: { lockedPrices: boolean }): Promise<void>;
 }
 
 export interface ActivityPort {

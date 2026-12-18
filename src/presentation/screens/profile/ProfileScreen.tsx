@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { BookOpen, Camera, LogOut, Moon, Sun } from 'lucide-react';
+import { Bell, BookOpen, Camera, LogOut, Moon, Sun } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { isFirebaseConfigured, firebaseStorage } from '@/config/firebase';
 import { errorMessage } from '@/core/errors';
 import { appVersion } from '@/core/version';
+import { ensureNotificationPermission, getNotificationsEnabled, notificationsSupported, setNotificationsEnabled } from '@/core/notifications';
 import { profileSchema } from '@/domain/services/validators';
 import { Button, Card, Field } from '@/presentation/components/ui';
 import { useAction, useAuth } from '@/state/hooks';
@@ -16,6 +17,8 @@ export function ProfileScreen() {
   const { run, pending } = useAction();
   const [name, setName] = useState(user?.displayName ?? '');
   const [error, setError] = useState('');
+  const [notifEnabled, setNotifEnabled] = useState(getNotificationsEnabled());
+  const [notifStatus, setNotifStatus] = useState<string>('');
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
   const clear = useUiStore((s) => s.clearToast);
@@ -50,6 +53,31 @@ export function ProfileScreen() {
       clear();
       navigate('/login');
     }, 'Sesión cerrada');
+  };
+
+  const toggleNotifications = async () => {
+    if (!notificationsSupported()) {
+      setNotifStatus('Este navegador no soporta notificaciones.');
+      return;
+    }
+    if (notifEnabled) {
+      setNotificationsEnabled(false);
+      setNotifEnabled(false);
+      setNotifStatus('Notificaciones desactivadas.');
+      return;
+    }
+    const perm = await ensureNotificationPermission();
+    if (perm === 'granted') {
+      setNotificationsEnabled(true);
+      setNotifEnabled(true);
+      setNotifStatus('Notificaciones activadas. Recibirás avisos mientras la app esté abierta.');
+    } else if (perm === 'denied') {
+      setNotificationsEnabled(false);
+      setNotifEnabled(false);
+      setNotifStatus('Permiso denegado. Actívalo en los ajustes del navegador.');
+    } else {
+      setNotifStatus('No se pudo activar el permiso de notificaciones.');
+    }
   };
 
   return (
@@ -98,6 +126,11 @@ export function ProfileScreen() {
         <Button variant="secondary" block onClick={toggleTheme}>
           {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />} Tema {theme === 'light' ? 'oscuro' : 'claro'}
         </Button>
+        <Button variant="secondary" block className="mt-1" onClick={() => void toggleNotifications()}>
+          <Bell size={16} /> {notifEnabled ? 'Desactivar notificaciones' : 'Activar notificaciones'}
+        </Button>
+        {notifStatus ? <p className="muted small mt-1">{notifStatus}</p> : null}
+        <p className="muted small mt-1">Los avisos funcionan mientras la app está abierta. Los avisos push entre dispositivos requieren configuración FCM en servidor.</p>
         <Link to="/catalog"><Button variant="secondary" block className="mt-1"><BookOpen size={16} /> Gestionar catálogo</Button></Link>
       </Card>
 

@@ -182,7 +182,7 @@ service cloud.firestore {
             && !(me() in resource.data.memberUids)
             && resource.data.status == 'active'
             && request.resource.data.status == 'active')
-          // administrador: modificar nombre o cerrar cuenta
+          // administrador: modificar nombre/configuración o cerrar cuenta
           || (isAdmin(groupId) && resource.data.status == 'active'
               && unchanged('memberUids')
               && (

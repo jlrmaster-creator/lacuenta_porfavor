@@ -83,6 +83,8 @@ export interface Group {
   openedAt: ISODateTime;
   closedAt: ISODateTime | null;
   totalCents: Cents;
+  /** Si está activo, solo el administrador puede cambiar precios. */
+  lockedPrices: boolean;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }
