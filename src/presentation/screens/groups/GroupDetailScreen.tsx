@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { LockKeyhole, Mic, QrCode, ReceiptText, Share2 } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { LockKeyhole, Mic, QrCode, ReceiptText, Share2, Trash2 } from 'lucide-react';
 import type { Consumption } from '@/domain/entities';
 import type { NewConsumptionInput } from '@/domain/ports';
 import { formatDateTime } from '@/core/date';
@@ -8,7 +8,7 @@ import { buildInviteUrl } from '@/core/invite';
 import { formatCents } from '@/core/money';
 import { shareText } from '@/core/share';
 import QRCode from 'react-qr-code';
-import { roleLabel } from '@/domain/services/permissions';
+import { canDeleteGroup, roleLabel } from '@/domain/services/permissions';
 import { totalsPerUser } from '@/domain/services/totals';
 import { ConsumptionFormSheet } from '@/presentation/components/ConsumptionFormSheet';
 import { VoiceConsumptionsSheet } from '@/presentation/components/VoiceConsumptionsSheet';
@@ -20,6 +20,7 @@ import { groupsRepository } from '@/state/repositories';
 export function GroupDetailScreen() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { group, members, consumptions, activity, error } = useGroup(id);
   const { products, categories } = useCatalog();
   const { run, pending } = useAction();
@@ -51,6 +52,15 @@ export function GroupDetailScreen() {
   const close = async () => {
     if (!user) return;
     await run(() => groupsRepository.closeGroup(user.uid, group.id), 'Cuenta del grupo cerrada');
+  };
+
+  const removeGroup = async () => {
+    if (!user) return;
+    if (!window.confirm('¿Eliminar este grupo cerrado? Se borrarán sus consumiciones y ya no aparecerá en el historial.')) return;
+    await run(async () => {
+      await groupsRepository.deleteGroup(user.uid, group.id);
+      navigate('/groups', { replace: true });
+    }, 'Grupo eliminado');
   };
 
   return (
@@ -108,7 +118,14 @@ export function GroupDetailScreen() {
               <LockKeyhole size={16} /> Cerrar cuenta del grupo
             </Button>
           ) : (
-            <Banner>El grupo está cerrado. El resumen es definitivo.</Banner>
+            <>
+              <Banner>El grupo está cerrado. El resumen es definitivo.</Banner>
+              {user && canDeleteGroup(group, user.uid) ? (
+                <Button variant="danger" block onClick={() => void removeGroup()} loading={pending}>
+                  <Trash2 size={16} /> Eliminar grupo
+                </Button>
+              ) : null}
+            </>
           )}
         </Card>
       ) : null}

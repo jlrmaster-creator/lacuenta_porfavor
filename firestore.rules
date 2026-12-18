@@ -192,7 +192,7 @@ service cloud.firestore {
                     && me() == resource.data.createdBy)
               ))
         );
-      allow delete: if false;
+      allow delete: if signedIn() && resource.data.createdBy == me() && resource.data.status == 'closed';
 
       match /members/{memberUid} {
         allow read: if isMember(groupId);
@@ -223,7 +223,8 @@ service cloud.firestore {
             (memberUid == me() && unchanged('role'))
             || (isAdmin(groupId) && request.resource.data.role in ['admin', 'member'])
           );
-        allow delete: if isMember(groupId) && (memberUid == me() || isAdmin(groupId));
+        allow delete: if isMember(groupId) && (memberUid == me() || isAdmin(groupId))
+          || (signedIn() && groupData(groupId).createdBy == me() && groupData(groupId).status == 'closed');
       }
     }
 
@@ -255,10 +256,13 @@ service cloud.firestore {
               && getAfter(activityPath(request.resource.data.correctionLogId)).data.action == 'group.consumption_corrected'
               && getAfter(activityPath(request.resource.data.correctionLogId)).data.groupId == resource.data.groupId)
         );
-      allow delete: if signedIn()
-        && resource.data.userId == me()
-        && isMember(resource.data.groupId)
-        && groupData(resource.data.groupId).status == 'active';
+      allow delete: if signedIn() && (
+        (resource.data.userId == me()
+          && isMember(resource.data.groupId)
+          && groupData(resource.data.groupId).status == 'active')
+        || (groupData(resource.data.groupId).createdBy == me()
+          && groupData(resource.data.groupId).status == 'closed')
+      );
     }
 
     match /invitations/{code} {
@@ -272,7 +276,10 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow update: if signedIn() && isAdmin(resource.data.groupId)
         && unchanged('code') && unchanged('groupId') && unchanged('createdBy') && unchanged('createdAt');
-      allow delete: if signedIn() && isAdmin(resource.data.groupId);
+      allow delete: if signedIn() && (
+        isAdmin(resource.data.groupId)
+        || (groupData(resource.data.groupId).createdBy == me() && groupData(resource.data.groupId).status == 'closed')
+      );
     }
 
     // ---------- Historial de cambios (inmutable) ----------

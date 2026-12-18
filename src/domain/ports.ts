@@ -66,6 +66,7 @@ export interface GroupsPort {
   correctConsumption(adminUid: string, groupId: string, consumption: Consumption, input: NewConsumptionInput): Promise<void>;
   deleteConsumption(uid: string, groupId: string, consumption: Consumption): Promise<void>;
   closeGroup(uid: string, groupId: string): Promise<void>;
+  deleteGroup(uid: string, groupId: string): Promise<void>;
 }
 
 export interface ActivityPort {

@@ -21,6 +21,10 @@ export function canCloseGroup(group: Group, membership: GroupMember | null): boo
   return group.status === 'active' && group.createdBy === membership?.uid && isGroupAdmin(membership);
 }
 
+export function canDeleteGroup(group: Group, uid: string): boolean {
+  return group.status === 'closed' && group.createdBy === uid;
+}
+
 export function canManageGroup(membership: GroupMember | null): boolean {
   return isGroupAdmin(membership);
 }

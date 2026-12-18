@@ -3,6 +3,7 @@ import type { Consumption, Group, GroupMember, IndividualAccount } from '@/domai
 import {
   canCloseGroup,
   canCorrectAsAdmin,
+  canDeleteGroup,
   canEditAccount,
   canEditOwnConsumption,
   canReopenAccount,
@@ -58,5 +59,11 @@ describe('permisos (espejo de las reglas de Firestore)', () => {
     expect(canCorrectAsAdmin(admin, group)).toBe(true);
     expect(canCorrectAsAdmin(member, group)).toBe(false);
     expect(canCorrectAsAdmin(admin, { ...group, status: 'closed' })).toBe(false);
+  });
+
+  it('solo el creador puede eliminar un grupo cerrado', () => {
+    expect(canDeleteGroup({ ...group, status: 'closed' }, 'u1')).toBe(true);
+    expect(canDeleteGroup({ ...group, status: 'closed' }, 'u2')).toBe(false);
+    expect(canDeleteGroup(group, 'u1')).toBe(false);
   });
 });

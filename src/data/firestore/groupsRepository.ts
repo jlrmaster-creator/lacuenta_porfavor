@@ -2,12 +2,14 @@ import {
   arrayUnion,
   doc,
   getDoc,
+  getDocs,
   increment,
   onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
   where,
+  writeBatch,
   type DocumentReference,
   type Transaction,
   type Unsubscribe,
@@ -311,6 +313,31 @@ export class FirebaseGroupsRepository implements GroupsPort {
         createdAt: now,
       });
     });
+  }
+
+  async deleteGroup(uid: string, groupId: string): Promise<void> {
+    const db = requireFirestore();
+    const groupRef = paths.group(db, groupId);
+    const groupSnap = await getDoc(groupRef);
+    if (!groupSnap.exists()) throw new Error('El grupo no existe');
+    const group = groupSnap.data();
+    if (group.createdBy !== uid) throw new Error('Solo el creador del grupo puede eliminarlo');
+    if (group.status !== 'closed') throw new Error('Cierra el grupo antes de eliminarlo');
+
+    const [membersSnap, consumptionsSnap] = await Promise.all([
+      getDocs(paths.members(db, groupId)),
+      getDocs(query(paths.groupConsumptions(db), where('groupId', '==', groupId))),
+    ]);
+
+    const batch = writeBatch(db);
+    const inviteCode = group.inviteCode;
+    if (typeof inviteCode === 'string' && inviteCode) {
+      batch.delete(paths.invitation(db, inviteCode));
+    }
+    for (const member of membersSnap.docs) batch.delete(member.ref);
+    for (const consumption of consumptionsSnap.docs) batch.delete(consumption.ref);
+    batch.delete(groupRef);
+    await batch.commit();
   }
 
   private async assertActiveGroup(tx: Transaction, groupRef: DocumentReference, uid: string): Promise<void> {

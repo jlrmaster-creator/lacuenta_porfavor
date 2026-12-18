@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { addDoc, arrayUnion, collection, doc, getDocs, getDoc, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { addDoc, arrayUnion, collection, deleteDoc, doc, getDocs, getDoc, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-lacuentaporfavor',
@@ -208,6 +208,72 @@ try {
   await assertSucceeds(getDocs(query(collection(db, 'activityLogs'), where('accountId', '==', accountId))));
   await assertSucceeds(getDocs(query(collection(db, 'activityLogs'), where('groupId', '==', groupId))));
   console.log('OK: consultas de historial por cuenta y por grupo permitidas por firestore.rules');
+
+  // El creador puede eliminar un grupo cerrado (y sus datos asociados).
+  const groupId2 = 'g2';
+  const code2 = 'ZXCVBNMK';
+  await assertSucceeds(
+    runTransaction(db, async (tx) => {
+      const now = serverTimestamp();
+      tx.set(doc(db, `groups/${groupId2}`), {
+        name: 'Grupo a borrar',
+        createdBy: uid,
+        status: 'active',
+        inviteCode: code2,
+        openedAt: now,
+        closedAt: null,
+        totalCents: 0,
+        memberUids: [uid],
+        createdAt: now,
+        updatedAt: now,
+      });
+      tx.set(doc(db, `groups/${groupId2}/members/${uid}`), {
+        groupId: groupId2,
+        displayName: 'Jose',
+        photoURL: null,
+        role: 'admin',
+        invitedViaCode: null,
+        joinedAt: now,
+      });
+      tx.set(doc(db, `invitations/${code2}`), {
+        code: code2,
+        groupId: groupId2,
+        createdBy: uid,
+        createdAt: now,
+        expiresAt: null,
+        uses: 0,
+        maxUses: null,
+      });
+    }),
+  );
+  await assertSucceeds(
+    runTransaction(db, async (tx) => {
+      const now = serverTimestamp();
+      tx.set(doc(db, 'groupConsumptions/cg2'), {
+        accountId: null,
+        groupId: groupId2,
+        userId: uid,
+        productId: 'p1',
+        productName: 'Caña',
+        categoryId: 'c1',
+        quantity: 1,
+        unitPriceCents: 200,
+        subtotalCents: 200,
+        note: '',
+        createdAt: now,
+        updatedAt: now,
+      });
+    }),
+  );
+  await assertSucceeds(runTransaction(db, async (tx) => {
+    tx.update(doc(db, `groups/${groupId2}`), { status: 'closed', closedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  }));
+  // Borrado como haría el cliente: invitación, miembros, consumiciones, grupo.
+  await assertSucceeds(deleteDoc(doc(db, `invitations/${code2}`)));
+  await assertSucceeds(deleteDoc(doc(db, `groups/${groupId2}/members/${uid}`)));
+  await assertSucceeds(deleteDoc(doc(db, 'groupConsumptions/cg2')));
+  await assertSucceeds(deleteDoc(doc(db, `groups/${groupId2}`)));
+  console.log('OK: el creador puede eliminar un grupo cerrado y sus datos');
 } finally {
   await env.cleanup();
 }
