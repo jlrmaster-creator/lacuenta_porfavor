@@ -1,7 +1,7 @@
 {
   "name": "la-cuenta-por-favor",
   "private": true,
-  "version": "1.26.0",
+  "version": "1.27.0",
   "type": "module",
   "description": "PWA para registrar consumiciones individuales y compartidas en bares y restaurantes",
   "license": "MIT",
@@ -21,6 +21,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-hook-form": "^7.62.0",
+    "react-qr-code": "^2.2.0",
     "react-router-dom": "^7.9.0",
     "zod": "^4.1.0",
     "zustand": "^5.0.8"

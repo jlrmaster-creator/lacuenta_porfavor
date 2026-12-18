@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { ArrowRight, Plus, Ticket } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Plus, QrCode, Ticket } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { formatCents } from '@/core/money';
+import { parseInviteCode } from '@/core/invite';
 import { invitationCodeSchema } from '@/domain/services/validators';
 import { Banner, Button, Card, EmptyState, Field } from '@/presentation/components/ui';
+import { QrScannerSheet } from '@/presentation/components/QrScannerSheet';
 import { useAction, useAuth, useGroups } from '@/state/hooks';
 import { groupsRepository } from '@/state/repositories';
 
@@ -13,16 +15,31 @@ export function GroupsScreen() {
   const { run, pending } = useAction();
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
+  const [scanOpen, setScanOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const join = async () => {
-    const parsed = invitationCodeSchema.safeParse(code);
+  // Precarga el código si llegamos desde un enlace/QR (?code=...).
+  useEffect(() => {
+    const raw = searchParams.get('code');
+    if (!raw) return;
+    const parsed = parseInviteCode(raw);
+    if (parsed) setCode(parsed);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const joinWith = async (raw: string) => {
+    const normalized = parseInviteCode(raw) ?? raw.trim().toUpperCase();
+    const parsed = invitationCodeSchema.safeParse(normalized);
     if (!parsed.success || !user) {
       setCodeError(parsed.success ? '' : 'Código no válido');
       return;
     }
     setCodeError('');
-    const groupId = await run(() => groupsRepository.joinGroup(user.uid, user.displayName, parsed.data), 'Te has unido al grupo');
+    const groupId = await run(
+      () => groupsRepository.joinGroup(user.uid, user.displayName, parsed.data),
+      'Te has unido al grupo',
+    );
     if (groupId) navigate(`/groups/${groupId}`);
   };
 
@@ -35,7 +52,10 @@ export function GroupsScreen() {
         <Field label="Código de invitación" error={codeError}>
           <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={10} placeholder="ABC12345" />
         </Field>
-        <Button variant="secondary" block onClick={() => void join()} loading={pending}><Ticket size={16} /> Unirse</Button>
+        <div className="row">
+          <Button variant="secondary" block onClick={() => void joinWith(code)} loading={pending}><Ticket size={16} /> Unirse</Button>
+          <Button variant="secondary" block onClick={() => setScanOpen(true)} disabled={pending}><QrCode size={16} /> Escanear QR</Button>
+        </div>
       </Card>
 
       {groups.error ? <Banner>{groups.error}</Banner> : null}
@@ -61,6 +81,17 @@ export function GroupsScreen() {
           ))
         )}
       </Card>
+
+      {scanOpen ? (
+        <QrScannerSheet
+          onCode={(scanned) => {
+            setScanOpen(false);
+            setCode(scanned);
+            void joinWith(scanned);
+          }}
+          onClose={() => setScanOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

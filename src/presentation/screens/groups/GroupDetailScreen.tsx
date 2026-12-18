@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { LockKeyhole, Mic, ReceiptText, Share2 } from 'lucide-react';
+import { LockKeyhole, Mic, QrCode, ReceiptText, Share2 } from 'lucide-react';
 import type { Consumption } from '@/domain/entities';
 import type { NewConsumptionInput } from '@/domain/ports';
 import { formatDateTime } from '@/core/date';
+import { buildInviteUrl } from '@/core/invite';
 import { formatCents } from '@/core/money';
 import { shareText } from '@/core/share';
+import QRCode from 'react-qr-code';
 import { roleLabel } from '@/domain/services/permissions';
 import { totalsPerUser } from '@/domain/services/totals';
 import { ConsumptionFormSheet } from '@/presentation/components/ConsumptionFormSheet';
@@ -65,12 +67,18 @@ export function GroupDetailScreen() {
           <span className="badge">{members.length} miembros</span>
         </div>
         <div className="code-box">{group.inviteCode}</div>
+        <div className="qr-invite">
+          <div className="qr-invite-frame">
+            <QRCode value={buildInviteUrl(group.inviteCode)} size={168} bgColor="#FFFFFF" fgColor="#122033" />
+          </div>
+          <p className="muted small center"><QrCode size={14} style={{ verticalAlign: 'middle' }} /> Escanea este QR desde «Grupos → Escanear QR» para unirte.</p>
+        </div>
         <Button
           variant="secondary"
           block
-          onClick={() => void shareText(`Únete a "${group.name}" en La Cuenta Por Favor con el código ${group.inviteCode}`)}
+          onClick={() => void shareText(`Únete a "${group.name}" en La Cuenta Por Favor.\nCódigo: ${group.inviteCode}\n${buildInviteUrl(group.inviteCode)}`)}
         >
-          <Share2 size={16} /> Compartir código
+          <Share2 size={16} /> Compartir invitación
         </Button>
         <div className="divider" />
         {members.map((m) => (
